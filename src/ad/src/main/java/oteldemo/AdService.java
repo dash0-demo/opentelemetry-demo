@@ -234,9 +234,19 @@ public final class AdService {
             Attributes.of(
                 adRequestTypeKey, adRequestType.name(), adResponseTypeKey, adResponseType.name()));
 
-        // Throw 1/10 of the time to simulate a failure when the feature flag is enabled
+        // When the adFailure flag fires (1/10 of requests), degrade gracefully instead of
+        // failing the RPC: serve random ads and record the simulated failure on the span, so
+        // callers such as the frontend /api/data route no longer return HTTP 500.
         if (ffClient.getBooleanValue(AD_FAILURE, false, evaluationContext) && random.nextInt(10) == 0) {
-          throw new StatusRuntimeException(Status.UNAVAILABLE);
+          logger.warn("Feature Flag " + AD_FAILURE + " triggered, serving fallback random ads");
+          span.addEvent(
+              "ad_failure_fallback",
+              Attributes.of(AttributeKey.stringKey("demo.ad.fallback_reason"), AD_FAILURE));
+          allAds = service.getRandomAds();
+          adResponseType = AdResponseType.RANDOM;
+          span.setAttribute("demo.ad.count", allAds.size());
+          span.setAttribute("demo.ad.response_type", adResponseType.name());
+          span.setAttribute("demo.ad.fallback", true);
         }
 
         if (ffClient.getBooleanValue(AD_MANUAL_GC_FEATURE_FLAG, false, evaluationContext)) {
