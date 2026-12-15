@@ -7,6 +7,10 @@ the release.
 
 ## Unreleased
 
+* [fraud-detection] Size the JVM to fit a 200Mi container: cap heap at 64m
+  (was 180m), bound metaspace and code cache, use C1-only JIT and limit glibc
+  malloc arenas, so heap growth can no longer push the process past the
+  container memory limit
 * [accounting] Run the Kafka consumer as a hosted background service so process
   shutdown can stop the consumer cleanly
   ([#3608](https://github.com/open-telemetry/opentelemetry-demo/pull/3608))

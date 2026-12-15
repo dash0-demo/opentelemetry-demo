@@ -19,7 +19,15 @@ ARG OTEL_JAVA_AGENT_VERSION
 WORKDIR /usr/src/app/
 
 ADD --chmod=644 https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v$OTEL_JAVA_AGENT_VERSION/opentelemetry-javaagent.jar /usr/src/app/opentelemetry-javaagent.jar
-ENV JAVA_TOOL_OPTIONS="-javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx180m"
+# Size the JVM for a small container (the Kubernetes deployment runs with a
+# 200Mi limit). Roughly 140 MB of the footprint is not heap: metaspace for the
+# ~8.6k classes the app and the OTel agent load (~47 MB), JIT code cache
+# (~28 MB) and native memory (~57 MB). The live heap after GC is ~22 MB, so a
+# 64m heap keeps 3x headroom while the whole process stays inside the limit.
+# C1-only JIT is enough for this low-throughput Kafka consumer and avoids C2's
+# native compiler arenas; MALLOC_ARENA_MAX caps glibc per-thread arenas.
+ENV JAVA_TOOL_OPTIONS="-javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx64m -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=48m -XX:TieredStopAtLevel=1 -Xss512k"
+ENV MALLOC_ARENA_MAX=2
 
 COPY --from=builder /usr/src/app/build/libs/fraud-detection-1.0-all.jar fraud-detection-1.0-all.jar
 
